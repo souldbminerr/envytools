@@ -69,7 +69,7 @@ static struct mem mem2_m = { "M2", 0, &memidx_r };
 static struct mem mem3_m = { "M3", 0, &memidx_r };
 static struct mem datar_m = { "D", 0, &src2_r };
 static struct mem datai_m = { "D", 0, 0, &memoff };
-static struct mem outr_m = { "O", 0, &src2_r };
+static struct mem outr_m = { "O", 0, &src2_r, &memoff };
 static struct mem outi_m = { "O", 0, 0, &memoff };
 #define MEM0 atommem, &mem0_m
 #define MEM1 atommem, &mem1_m
@@ -113,6 +113,12 @@ static struct insn tablsrc2[] = {
 static int ignimm[] = { 6, 1 };
 #define IGNIMM atomign, ignimm
 
+static struct insn tabflag[] = {
+	{ 0x000000, 0x000040 },
+	{ 0x000040, 0x000040, N("fl") },
+	{ 0, 0, OOPS },
+};
+
 static struct insn tabpred[] = {
 	{ 0x000000, 0x000080 },
 	{ 0x000080, 0x000080, PRED },
@@ -145,41 +151,41 @@ static struct insn tabstmem[] = {
 };
 
 static struct insn tabm[] = {
-	{ 0x000000, 0x00003f, T(pred), N("add"), DST, SRC1, T(src2) },
-	{ 0x000001, 0x00003f, T(pred), N("sub"), DST, SRC1, T(src2) },
-	{ 0x000002, 0x00003f, T(pred), N("sar"), DST, SRC1, T(src2) }, /* only low 6 bits of SRC2 used */
-	{ 0x000003, 0x00003f, T(pred), N("shl"), DST, SRC1, T(src2) }, /* only low 6 bits of SRC2 used */
-	{ 0x000004, 0x00003f, T(pred), N("and"), DST, SRC1, T(src2) },
-	{ 0x000005, 0x00003f, T(pred), N("or"), DST, SRC1, T(src2) },
-	{ 0x000006, 0x00003f, T(pred), N("xor"), DST, SRC1, T(src2) },
-	{ 0x000007, 0x00003f, T(pred), N("not"), DST, SRC1 },
-	{ 0x000008, 0x00003f, T(pred), N("mov"), DST, T(lsrc2) },
-	{ 0x000009, 0x00003f, T(pred), N("hswap"), DST, SRC1 }, /* swap bits 0-15 with 16-31 ... */
-	{ 0x00000a, 0x00003f, T(pred), N("min"), DST, SRC1, T(src2) },
-	{ 0x00000b, 0x00003f, T(pred), N("max"), DST, SRC1, T(src2) },
-	{ 0x00000c, 0x00003f, T(pred), N("setgt"), T(pdst), SRC1, T(src2) },
-	{ 0x00000d, 0x00003f, T(pred), N("setlt"), T(pdst), SRC1, T(src2) },
-	{ 0x00000e, 0x00003f, T(pred), N("seteq"), T(pdst), SRC1, T(src2) },
-	{ 0x00000f, 0x00003f, T(pred), N("btest"), T(pdst), SRC1, T(src2) },
-	{ 0x000010, 0x00003f, T(pred), N("and"), T(pdst), T(psrc1), T(psrc2) },
-	{ 0x000011, 0x00003f, T(pred), N("or"), T(pdst), T(psrc1), T(psrc2) },
-	{ 0x000012, 0x00003f, T(pred), N("xor"), T(pdst), T(psrc1), T(psrc2) },
-	{ 0x000013, 0x00003f, T(pred), N("mov"), T(pdst), T(psrc1) },
-	{ 0x000014, 0x00003f, T(pred), N("set"), T(pdst) }, /* set to 1... */
-	{ 0x000015, 0x00003f, T(pred), N("exp2"), DST, T(src2) }, /* DST = 1 << (SRC2 & 0x3f) */
-	{ 0x000016, 0x00003f, T(pred), N("exp2m1"), DST, T(src2) }, /* DST = 1 << ((SRC2 & 0x3f)) - 1 */
-	{ 0x000020, 0x00003f, N("ldu"), DST, T(ldmem) },
-	{ 0x000021, 0x00003f, N("lds"), DST, T(ldmem) },
-	{ 0x000022, 0x00003f, N("st"), T(stmem), SRC1 },
-	{ 0x000024, 0x00003f, N("div"), DST, SRC1, T(src2) }, /* s48 by u16 -> s48, -1 on div-by-0 */
-	{ 0x000025, 0x00003f, IGNIMM, N("mulsrr"), DST, SRC1, SRC2, IMM }, /* s48 by s16, then shift + round up */
-	{ 0x000026, 0x00003f, IGNIMM, N("sleep") },
-	{ 0x000028, 0x00003f, IGNIMM, N("bra"), BTARG },
-	{ 0x00002a, 0x00003f, IGNIMM, SESTART, N("not"), PDST, SEEND, N("bra"), BTARG },
-	{ 0x00002b, 0x00003f, IGNIMM, PDST, N("bra"), BTARG },
-	{ 0x00002c, 0x00003f, IGNIMM, N("bra"), BTARG }, /* XXX wtf? */
-	{ 0x00002e, 0x00003f, IGNIMM, N("call"), CTARG },
-	{ 0x00002f, 0x00003f, IGNIMM, N("ret") },
+	{ 0x000000, 0x00003f, T(flag), T(pred), N("add"), DST, SRC1, T(src2) },
+	{ 0x000001, 0x00003f, T(flag), T(pred), N("sub"), DST, SRC1, T(src2) },
+	{ 0x000002, 0x00003f, T(flag), T(pred), N("sar"), DST, SRC1, T(src2) }, /* only low 6 bits of SRC2 used */
+	{ 0x000003, 0x00003f, T(flag), T(pred), N("shl"), DST, SRC1, T(src2) }, /* only low 6 bits of SRC2 used */
+	{ 0x000004, 0x00003f, T(flag), T(pred), N("and"), DST, SRC1, T(src2) },
+	{ 0x000005, 0x00003f, T(flag), T(pred), N("or"), DST, SRC1, T(src2) },
+	{ 0x000006, 0x00003f, T(flag), T(pred), N("xor"), DST, SRC1, T(src2) },
+	{ 0x000007, 0x00003f, T(flag), T(pred), N("not"), DST, SRC1 },
+	{ 0x000008, 0x00003f, T(flag), T(pred), N("mov"), DST, T(lsrc2) },
+	{ 0x000009, 0x00003f, T(flag), T(pred), N("hswap"), DST, SRC1 }, /* swap bits 0-15 with 16-31 ... */
+	{ 0x00000a, 0x00003f, T(flag), T(pred), N("min"), DST, SRC1, T(src2) },
+	{ 0x00000b, 0x00003f, T(flag), T(pred), N("max"), DST, SRC1, T(src2) },
+	{ 0x00000c, 0x00003f, T(flag), T(pred), N("setgt"), T(pdst), SRC1, T(src2) },
+	{ 0x00000d, 0x00003f, T(flag), T(pred), N("setlt"), T(pdst), SRC1, T(src2) },
+	{ 0x00000e, 0x00003f, T(flag), T(pred), N("seteq"), T(pdst), SRC1, T(src2) },
+	{ 0x00000f, 0x00003f, T(flag), T(pred), N("btest"), T(pdst), SRC1, T(src2) },
+	{ 0x000010, 0x00003f, T(flag), T(pred), N("and"), T(pdst), T(psrc1), T(psrc2) },
+	{ 0x000011, 0x00003f, T(flag), T(pred), N("or"), T(pdst), T(psrc1), T(psrc2) },
+	{ 0x000012, 0x00003f, T(flag), T(pred), N("xor"), T(pdst), T(psrc1), T(psrc2) },
+	{ 0x000013, 0x00003f, T(flag), T(pred), N("mov"), T(pdst), T(psrc1) },
+	{ 0x000014, 0x00003f, T(flag), T(pred), N("set"), T(pdst) }, /* set to 1... */
+	{ 0x000015, 0x00003f, T(flag), T(pred), N("exp2"), DST, T(src2) }, /* DST = 1 << (SRC2 & 0x3f) */
+	{ 0x000016, 0x00003f, T(flag), T(pred), N("exp2m1"), DST, T(src2) }, /* DST = 1 << ((SRC2 & 0x3f)) - 1 */
+	{ 0x000020, 0x00003f, T(flag), N("ldu"), DST, T(ldmem) },
+	{ 0x000021, 0x00003f, T(flag), N("lds"), DST, T(ldmem) },
+	{ 0x000022, 0x00003f, T(flag), N("st"), T(stmem), SRC1 },
+	{ 0x000024, 0x00003f, T(flag), N("div"), DST, SRC1, T(src2) }, /* s48 by u16 -> s48, -1 on div-by-0 */
+	{ 0x000025, 0x00003f, T(flag), IGNIMM, N("mulsrr"), DST, SRC1, SRC2, IMM }, /* s48 by s16, then shift + round up */
+	{ 0x000026, 0x00003f, T(flag), IGNIMM, N("sleep") },
+	{ 0x000028, 0x00003f, T(flag), IGNIMM, N("bra"), BTARG },
+	{ 0x00002a, 0x00003f, T(flag), IGNIMM, SESTART, N("not"), PDST, SEEND, N("bra"), BTARG },
+	{ 0x00002b, 0x00003f, T(flag), IGNIMM, PDST, N("bra"), BTARG },
+	{ 0x00002c, 0x00003f, T(flag), IGNIMM, N("bra2"), BTARG }, /* XXX wtf? */
+	{ 0x00002e, 0x00003f, T(flag), IGNIMM, N("call"), CTARG },
+	{ 0x00002f, 0x00003f, T(flag), IGNIMM, N("ret") },
 	{ 0, 0, OOPS },
 };
 
