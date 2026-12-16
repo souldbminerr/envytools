@@ -50,6 +50,12 @@
  * Refer to docs/envydis/index.rst for ISA details
  */
 
+/* Optional encoding hint for an instruction */
+struct enc_hint {
+	int n;
+	ull b[8];
+};
+
 struct asctx {
 	const struct disisa *isa;
 	struct varinfo *varinfo;
@@ -63,6 +69,7 @@ struct asctx {
 	int sectionsnum;
 	int sectionsmax;
 	struct matches *im;
+	struct enc_hint *hints;
 };
 
 enum envyas_ofmt {
@@ -247,6 +254,8 @@ int find_label(struct asctx *ctx, struct section *sect, int ofs, int start_at) {
 int envyas_process(struct asctx *ctx, struct easm_file *file) {
 	int i;
 	ctx->im = calloc(sizeof *ctx->im, file->linesnum);
+	ctx->hints = calloc(sizeof *ctx->hints, file->linesnum);
+	struct enc_hint pending = { 0 };
 	for (i = 0; i < file->linesnum; i++) {
 		if (file->lines[i]->type == EASM_LINE_INSN) {
 			ctx->im[i] = *do_as(ctx->isa, ctx->varinfo, file->lines[i]->insn);
@@ -254,9 +263,37 @@ int envyas_process(struct asctx *ctx, struct easm_file *file) {
 				fprintf (stderr, LOC_FORMAT(file->lines[i]->loc, "No match\n"));
 				return 1;
 			}
+			ctx->hints[i] = pending;
+			memset(&pending, 0, sizeof pending);
+		} else if (file->lines[i]->type == EASM_LINE_DIRECTIVE && !strcmp(file->lines[i]->directive->str, "enc")) {
+			struct easm_directive *direct = file->lines[i]->directive;
+			if (direct->paramsnum < 1 || direct->paramsnum > 8) {
+				fprintf (stderr, LOC_FORMAT(direct->loc, "Wrong number of arguments for .enc (1 to 8 bytes)\n"));
+				return 1;
+			}
+			int j;
+			for (j = 0; j < direct->paramsnum; j++) {
+				if (direct->params[j]->type != EASM_EXPR_NUM) {
+					fprintf (stderr, LOC_FORMAT(direct->loc, "Wrong arguments for .enc\n"));
+					return 1;
+				}
+				pending.b[j] = direct->params[j]->num & 0xff;
+			}
+			pending.n = direct->paramsnum;
 		}
 	}
 	return 0;
+}
+
+static int resolve_hinted(struct asctx *ctx, ull *val, const struct enc_hint *h, struct match m, ull pos, int nbytes) {
+	if (!resolve(ctx, val, m, pos))
+		return 0;
+	int k;
+	for (k = 0; k < h->n; k++) {
+		if (k >= nbytes || ((val[k>>3] >> (8*(k&7))) & 0xff) != h->b[k])
+			return 0;
+	}
+	return 1;
 }
 
 int envyas_layout(struct asctx *ctx, struct easm_file *file) {
@@ -385,6 +422,8 @@ int envyas_layout(struct asctx *ctx, struct easm_file *file) {
 						}
 						struct label l = { direct->params[0]->str, num , /* Distinguish .equ labels from regular labels */ 1 };
 						ADDARRAY(ctx->labels, l);
+					} else if (!strcmp(direct->str, "enc")) {
+						/* consumed in envyas_process */
 					} else if (!donum(&ctx->sections[cursect], direct, ctx, 0)) {
 						fprintf (stderr, LOC_FORMAT(direct->loc, "Unknown directive .%s\n"), direct->str);
 						return 1;
@@ -401,7 +440,7 @@ int envyas_layout(struct asctx *ctx, struct easm_file *file) {
 			struct easm_directive *direct = file->lines[i]->directive;
 			switch (file->lines[i]->type) {
 				case EASM_LINE_INSN:
-					if (!resolve(ctx, val, ctx->im[i].m[0], ctx->sections[cursect].pos / stride + ctx->sections[cursect].base)) {
+					if (!resolve_hinted(ctx, val, &ctx->hints[i], ctx->im[i].m[0], ctx->sections[cursect].pos / stride + ctx->sections[cursect].base, ctx->im[i].m[0].oplen * stride)) {
 						ctx->sections[cursect].pos += ctx->im[i].m[0].oplen * stride;
 						ctx->im[i].m++;
 						ctx->im[i].mnum--;
@@ -469,6 +508,8 @@ int envyas_layout(struct asctx *ctx, struct easm_file *file) {
 							ctx->sections[cursect].code[j] = 0;
 					} else if (!strcmp(direct->str, "equ")) {
 						/* nothing to be done */
+					} else if (!strcmp(direct->str, "enc")) {
+						/* consumed in envyas_process */
 					} else if (!donum(&ctx->sections[cursect], direct, ctx, 1)) {
 						fprintf (stderr, LOC_FORMAT(direct->loc, "Unknown directive .%s\n"), direct->str);
 						return 1;
